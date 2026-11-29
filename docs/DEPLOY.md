@@ -12,19 +12,20 @@ These three were pasted in a chat during setup, so make fresh ones before going 
 
 Put the new secret key and app password in `.env.local` too, so your local copy keeps working.
 
-## 2. Claude API key (for Auto-tag and Rate my fit)
+## 2. AI key (for Auto-tag and Rate my fit), free with Groq
 
-1. console.anthropic.com → Billing → **Buy credits** ($5 minimum, they expire after 1 year). Leave auto-reload off.
-2. Billing → **Spend limits** → set a monthly limit (for example $5).
-3. API Keys → **Create key** → copy it. You only see it once.
+1. console.groq.com → **Projects** → create a project called `closet` (keeps it apart from your other Groq project).
+2. In that project: **API Keys → Create API Key** → copy it. You only see it once.
+3. Optional: **Data Controls** → turn on Zero Data Retention.
 
 The app works without this. Only Auto-tag and Rate my fit need it.
+Prefer Claude instead? Set `AI_PROVIDER=claude` with `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL` (needs $5 of credit).
 
 ## 3. Create the Vercel project
 
 1. vercel.com → **Sign up with GitHub** (Hobby plan, free for personal use).
 2. **Add New → Project** → import `taher-18/Fashion`. Framework preset: Next.js (auto-detected). Leave build settings as they are.
-3. Before clicking Deploy, open **Environment Variables** and add all six:
+3. Before clicking Deploy, open **Environment Variables** and add all seven:
 
 | Name | Value |
 |---|---|
@@ -32,8 +33,9 @@ The app works without this. Only Auto-tag and Rate my fit need it.
 | `SUPABASE_SERVICE_ROLE_KEY` | the **new** `sb_secret_…` key from step 1 |
 | `APP_PASSWORD` | your **new** app password (no quotes needed in Vercel, even with `#`) |
 | `SESSION_SECRET` | a new random string: run `openssl rand -base64 32` |
-| `ANTHROPIC_API_KEY` | the key from step 2 (or leave out for now: AI shows "AI is off") |
-| `ANTHROPIC_MODEL` | `claude-sonnet-5-5` (or `claude-haiku-5-5` to spend less) |
+| `AI_PROVIDER` | `groq` |
+| `AI_API_KEY` | the Groq key from step 2 (or leave out for now: AI shows "AI is off") |
+| `AI_MODEL` | `qwen/qwen3.8-27b` |
 
 4. Click **Deploy**.
 5. After it's live: Project → **Settings → Functions → Function Region** → **Frankfurt (fra1)**, then **Redeploy**. The database is in Frankfurt, so this keeps every screen fast.
@@ -50,8 +52,8 @@ The app works without this. Only Auto-tag and Rate my fit need it.
 - [ ] Log in works
 - [ ] Closet shows your 37 items
 - [ ] Today → **Date night** + **Mild** shows 3 picks
-- [ ] (With the API key) Add → photo → Auto-tag fills the form
-- [ ] (With the API key) Rate → selfie → score and swaps
+- [ ] (With the AI key) Add → photo → Auto-tag fills the form
+- [ ] (With the AI key) Rate → selfie → score and swaps
 
 ## Later changes
 

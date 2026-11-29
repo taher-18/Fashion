@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { Item, Occasion } from "@/lib/types";
-import { AiError, askJson, jpegBlock } from "./client";
+import { AiError, askJson } from "./client";
 import { TAG_SYSTEM, rateSystem } from "./prompts";
 import { TagResult, rateResultSchema, type RateResult } from "./schemas";
 
@@ -12,9 +12,11 @@ const clamp = (n: number) => Math.min(5, Math.max(1, Math.round(n)));
 export async function tagItem(photo: ArrayBuffer): Promise<TagResult> {
   const out = await askJson({
     system: TAG_SYSTEM,
-    content: [jpegBlock(photo), { type: "text", text: "Tag this piece." }],
+    image: photo,
+    text: "Tag this piece.",
     schema: TagResult,
     effort: "low",
+    maxTokens: 1200,
   });
   return {
     ...out,
@@ -48,20 +50,16 @@ export async function rateFit(photo: ArrayBuffer, occasion: Occasion, closet: It
 
   const out = await askJson({
     system: rateSystem(styleRules()),
-    content: [
-      jpegBlock(photo),
-      {
-        type: "text",
-        text: `Where I'm going: ${occasion.label} (target formality ${occasion.target_formality}${occasion.notes ? `; ${occasion.notes}` : ""}).
+    image: photo,
+    text: `Where I'm going: ${occasion.label} (target formality ${occasion.target_formality}${occasion.notes ? `; ${occasion.notes}` : ""}).
 
 My closet (id | name | color | category/type), pieces in the wash left out:
 ${closetList}
 
 Rate my fit.`,
-      },
-    ],
     schema: rateResultSchema(refs),
     effort: "medium",
+    maxTokens: 2000,
   });
 
   return {

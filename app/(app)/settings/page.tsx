@@ -5,7 +5,7 @@ import { ChevronLeft } from "lucide-react";
 import AiSwitch from "@/components/settings/AiSwitch";
 import BackupPanel from "@/components/settings/BackupPanel";
 import OccasionsEditor from "@/components/settings/OccasionsEditor";
-import { AI_COOKIE, aiConfigured } from "@/lib/ai/client";
+import { AI_COOKIE, aiConfigured, aiLabel } from "@/lib/ai/client";
 import { dbConfigured } from "@/lib/db/client";
 import { listOccasions } from "@/lib/db/occasions";
 
@@ -27,7 +27,7 @@ export default async function SettingsPage() {
         <AiSwitch
           configured={configured.enabled}
           reason={configured.enabled ? null : configured.reason}
-          model={configured.enabled ? (process.env.ANTHROPIC_MODEL ?? null) : null}
+          model={aiLabel()}
           on={!switchedOff}
         />
       </section>
