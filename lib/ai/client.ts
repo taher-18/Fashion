@@ -86,6 +86,11 @@ export class AiError extends Error {
 /** Thrown for answers worth one retry (bad JSON, schema mismatch, cut off). */
 class MessyAnswer extends Error {}
 
+/** Thrown after waiting out a short per-minute rate limit, so the call is tried again. */
+class RetryNow extends Error {}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
 type AskOptions<S extends z.ZodType> = {
   system: string;
   image: ArrayBuffer;
@@ -113,17 +118,32 @@ export async function askJson<S extends z.ZodType>(opts: AskOptions<S>): Promise
   if ("error" in cfg) throw new AiError(`AI is off. ${cfg.error}`, 503);
 
   const started = Date.now();
-  for (let attempt = 1; attempt <= 2; attempt++) {
+  let messyRetries = 0;
+  let waitRetries = 0;
+  for (;;) {
     try {
-      return cfg.provider === "claude" ? await askClaude(cfg, opts) : await askOpenAiStyle(cfg, opts);
+      return cfg.provider === "claude" ? await askClaude(cfg, opts) : await askOpenAiStyle(cfg, opts, started);
     } catch (e) {
+      if (e instanceof RetryNow && waitRetries < 1) {
+        waitRetries++;
+        continue;
+      }
       if (!(e instanceof MessyAnswer)) throw e;
-      if (attempt === 2 || Date.now() - started > RETRY_WINDOW_MS) {
+      if (messyRetries >= 1 || Date.now() - started > RETRY_WINDOW_MS) {
         throw new AiError("The AI gave a messy answer. Try again.", 502);
       }
+      messyRetries++;
     }
   }
-  throw new AiError("The AI gave a messy answer. Try again.", 502);
+}
+
+/** Seconds to wait from a 429: the Retry-After header, or "try again in 7.5s" / "1m2s" in the message. */
+function retryAfterSeconds(res: Response, message: string): number | null {
+  const header = Number(res.headers.get("retry-after"));
+  if (Number.isFinite(header) && header > 0) return header;
+  const m = message.match(/try again in\s+(?:(\d+)m)?\s*([\d.]+)s/i);
+  if (m) return Number(m[1] ?? 0) * 60 + Number(m[2]);
+  return null;
 }
 
 // ---------- Claude ----------
@@ -173,6 +193,7 @@ async function askClaude<S extends z.ZodType>(cfg: { key: string; model: string 
 async function askOpenAiStyle<S extends z.ZodType>(
   cfg: { provider: Exclude<Provider, "claude">; key: string; model: string; baseUrl: string },
   opts: AskOptions<S>,
+  started: number,
 ): Promise<z.output<S>> {
   const name = PROVIDER_NAMES[cfg.provider];
   const { $schema: _ignored, ...schema } = z.toJSONSchema(opts.schema) as Record<string, unknown>;
@@ -207,7 +228,8 @@ async function askOpenAiStyle<S extends z.ZodType>(
       method: "POST",
       headers: { Authorization: `Bearer ${cfg.key}`, "Content-Type": "application/json" },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
+      // Never run past ~55 s in total, even after waiting out a rate limit.
+      signal: AbortSignal.timeout(Math.max(5_000, Math.min(CALL_TIMEOUT_MS, 55_000 - (Date.now() - started)))),
     });
   } catch (e) {
     if ((e as Error).name === "TimeoutError") throw new AiError("The AI took too long. Try again.", 504);
@@ -216,8 +238,13 @@ async function askOpenAiStyle<S extends z.ZodType>(
 
   const data = (await res.json().catch(() => null)) as {
     choices?: { message?: { content?: string | null }; finish_reason?: string }[];
+    usage?: { prompt_tokens?: number; completion_tokens?: number; total_time?: number };
     error?: { message?: string; code?: string; type?: string };
   } | null;
+  if (process.env.NODE_ENV !== "production") {
+    const u = data?.usage;
+    console.info(`[ai] ${name} ${res.status} in=${u?.prompt_tokens ?? "?"} out=${u?.completion_tokens ?? "?"} ${Date.now() - started}ms`);
+  }
 
   if (!res.ok) {
     const msg = data?.error?.message ?? "";
@@ -226,7 +253,19 @@ async function askOpenAiStyle<S extends z.ZodType>(
     if (res.status === 404 || /model_not_found|does not exist|decommissioned/i.test(code + msg)) {
       throw new AiError(`"${cfg.model}" isn't available on ${name}. Check AI_MODEL.`, 502);
     }
-    if (res.status === 429) throw new AiError(`${name}'s free limit is used up for now. Try again in a minute, or tomorrow if it's the daily limit.`, 429);
+    if (res.status === 429) {
+      if (/per day|\bRPD\b|\bTPD\b/i.test(msg)) {
+        throw new AiError(`You've used today's free ${name} limit. It resets tomorrow; everything else still works.`, 429);
+      }
+      // Per-minute limits refill within seconds: wait it out once if it fits in Vercel's 60 s
+      // (Groq answers in a few seconds, so up to ~40 s of waiting still finishes in time).
+      const wait = retryAfterSeconds(res, msg);
+      if (wait !== null && wait <= 40 && Date.now() - started + wait * 1000 < 45_000) {
+        await sleep(wait * 1000 + 300);
+        throw new RetryNow();
+      }
+      throw new AiError(`${name}'s free per-minute limit is busy. Try again in ${Math.ceil(wait ?? 30)} seconds.`, 429);
+    }
     if (res.status === 413) throw new AiError(`That request is too big for ${name}'s free limit. Try again in a minute.`, 413);
     if (res.status === 400 && /json|schema|validate/i.test(code + msg)) throw new MessyAnswer();
     if (res.status === 400) throw new AiError(`${name} couldn't read that request: ${msg || "bad request"}`, 502);

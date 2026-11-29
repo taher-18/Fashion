@@ -16,7 +16,7 @@ export async function tagItem(photo: ArrayBuffer): Promise<TagResult> {
     text: "Tag this piece.",
     schema: TagResult,
     effort: "low",
-    maxTokens: 1200,
+    maxTokens: 600,
   });
   return {
     ...out,
@@ -59,7 +59,7 @@ ${closetList}
 Rate my fit.`,
     schema: rateResultSchema(refs),
     effort: "medium",
-    maxTokens: 2000,
+    maxTokens: 1500,
   });
 
   return {

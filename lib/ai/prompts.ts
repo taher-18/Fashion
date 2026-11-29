@@ -21,10 +21,11 @@ export const TAG_SYSTEM = `You tag clothing for Taher's closet app. Taher is a 2
 </how_to_tag>
 
 <edge_cases>
-- Several items in the photo: tag the most prominent one and say which one you tagged in "note".
-- Poor lighting or a color cast: give your best palette guess for the true fabric color and mention the doubt in "note".
-- Not clothing, or nothing recognisable: set is_clothing to false, fill the other fields with your closest guess, and explain in "note".
-- Otherwise leave "note" null.
+"note" is one short sentence for Taher, and it is null for a normal photo of one piece. Fill it only in these cases:
+- Two or more separate garments are clearly visible: tag the most prominent one and say which one you tagged. Count only garments you can actually see; one piece is the normal case.
+- Poor lighting or a color cast makes the color uncertain: give your best palette guess and say the color may be off.
+- Not clothing, or nothing recognisable: set is_clothing to false, fill the other fields with your closest guess, and say what the photo shows.
+Never describe which fields you left empty or how you decided; the form already shows that.
 </edge_cases>`;
 
 export function rateSystem(styleRules: string): string {
