@@ -2,7 +2,7 @@
 
 Everything in the code is ready. These are the steps only you can do, in order. About 20 minutes.
 
-## 1. Replace the secrets that were shared in chat
+## 1. Replace the secrets that were shared in chat ✅ done 29 Nov 2026
 
 These were pasted in a chat during setup, so make fresh ones before going live.
 
@@ -13,7 +13,7 @@ These were pasted in a chat during setup, so make fresh ones before going live.
 
 Put the new secret key and app password in `.env.local` too, so your local copy keeps working.
 
-## 2. AI key (for Auto-tag and Rate my fit), free with Groq
+## 2. AI key (for Auto-tag and Rate my fit), free with Groq ✅ done (`closet-app` key)
 
 1. console.groq.com → **Projects** → create a project called `closet` (keeps it apart from your other Groq project).
 2. In that project: **API Keys → Create API Key** → copy it. You only see it once.
