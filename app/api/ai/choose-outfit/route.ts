@@ -37,7 +37,10 @@ export async function POST(req: Request) {
       listOccasions(auth.userId),
       getProfile(auth.userId),
       listWorn(auth.userId, 60),
-      listRejections(auth.userId, 60),
+      listRejections(auth.userId, 60, {
+        occasion_id: parsed.data.occasion_id,
+        weather: parsed.data.weather,
+      }),
     ]);
     const occasion = occasions.find((entry) => entry.id === parsed.data.occasion_id);
     if (!occasion) return jsonError("Unknown occasion", 404);

@@ -26,7 +26,7 @@ export async function getSuggestions(opts: {
     opts.history
       ? Promise.resolve(opts.history)
       : listWorn(opts.userId, 30).then((entries) => entries.map((h) => ({ item_ids: h.item_ids, rating: h.rating }))),
-    opts.rejections ?? listRejections(opts.userId, 60),
+    opts.rejections ?? listRejections(opts.userId, 60, { occasion_id: opts.occasion.id, weather: opts.weather }),
   ]);
   const result = suggestOutfits({
     items: opts.items,
