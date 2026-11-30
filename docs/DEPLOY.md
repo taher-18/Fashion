@@ -1,64 +1,62 @@
-# Deploy checklist (Vercel, free Hobby plan)
+# Deployment checklist
 
-Everything in the code is ready. These are the steps only you can do, in order. About 20 minutes.
+## Status: not ready for public deployment
 
-## 1. Replace the secrets that were shared in chat ✅ done 29 Nov 2026
+The owner reports that the initial multi-user migration and legacy owner backfill were applied to the existing Supabase project. This has not been independently verified. Recent app changes are local and uncommitted; check whether the profile-preferences, outfit-plans, and outfit-rejections migrations have been applied. Do not make the site public until database ownership, backup/restore, account deletion, and two-account isolation have been verified.
 
-These were pasted in a chat during setup, so make fresh ones before going live.
+## 1. Back up the existing Supabase project
 
-1. **Supabase secret key:** Supabase → Project Settings → API Keys → **New secret key**. Copy it, then delete the old secret key.
-2. **Database password:** Supabase → Database → Settings → **Reset database password**. The app doesn't use it; just keep it somewhere safe.
-3. **App password:** choose a new password you'll type on your phone. Use 12+ characters.
-4. **Groq key:** console.groq.com → API Keys → delete the key that was pasted in chat and create a new one.
+Before any further live migration:
 
-Put the new secret key and app password in `.env.local` too, so your local copy keeps working.
+1. Make a complete Postgres backup, including schema and all rows.
+2. Back up the private `clothes` Storage bucket separately; a database export does not contain image files.
+3. Verify that both backups can be restored or that the required legacy records and images can be recovered.
+4. Keep the backup private and record the time and project it belongs to.
 
-## 2. AI key (for Auto-tag and Rate my fit), free with Groq ✅ done (`closet-app` key)
+The app's JSON export is not a full backup: it omits fit-check rows and does not contain the image files. No live migration or backfill is authorized by this checklist.
 
-1. console.groq.com → **Projects** → create a project called `closet` (keeps it apart from your other Groq project).
-2. In that project: **API Keys → Create API Key** → copy it. You only see it once.
-3. Optional: **Data Controls** → turn on Zero Data Retention.
+## 2. Prepare account ownership
 
-The app works without this. Only Auto-tag and Rate my fit need it.
-Prefer Claude instead? Set `AI_PROVIDER=claude` with `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL` (needs $5 of credit).
+1. Confirm the `clothes` bucket is private.
+2. Review existing Storage and database policies before changing them.
+3. After the backup is verified, check migration status and apply any missing feature migrations in order: `supabase/migrations/20261130190000_closet_preferences.sql`, `supabase/migrations/20261130200000_outfit_plans.sql`, then `supabase/migrations/20261130213000_outfit_rejections.sql`.
+4. Do not rerun the already-reported ownership migration or legacy backfill.
+5. Test with two separate accounts. Confirm that neither account can read, update, delete, import, export, or sign photo URLs for the other's records.
 
-## 3. Create the Vercel project
+The original ownership migration intentionally adds nullable ownership columns and does not assign existing data. The seed script is for adding sample items to an already-created account; it is not a legacy-data migration.
 
-1. vercel.com → **Sign up with GitHub** (Hobby plan, free for personal use).
-2. **Add New → Project** → import `taher-18/Fashion`. Framework preset: Next.js (auto-detected). Leave build settings as they are.
-3. Before clicking Deploy, open **Environment Variables** and add all seven:
+## 3. Complete launch requirements
 
-| Name | Value |
-|---|---|
-| `NEXT_PUBLIC_SUPABASE_URL` | `https://nbfbdtbdbggrtatlmcqt.supabase.co` |
-| `SUPABASE_SERVICE_ROLE_KEY` | the **new** `sb_secret_…` key from step 1 |
-| `APP_PASSWORD` | your **new** app password (no quotes needed in Vercel, even with `#`) |
-| `SESSION_SECRET` | a new random string: run `openssl rand -base64 32` |
-| `AI_PROVIDER` | `groq` |
-| `AI_API_KEY` | the Groq key from step 2 (or leave out for now: AI shows "AI is off") |
-| `AI_MODEL` | `qwen/qwen3.8-27b` |
+- Test the agreed 30-day account deletion grace period, including cancellation when the owner signs in again and Vercel Cron cleanup.
+- Verify account recovery/support procedures. Email verification and password reset are intentionally not part of v1, so understand the account lockout consequences before launch.
+- Run `npm test`, `npm run lint`, `npx tsc --noEmit`, and `npm run build`.
+- Check every screen at 390px and test signup, sign-in, sign-out, closet edits, photos, AI features, import/export, and account isolation.
+- Review AI provider data handling and usage limits. AI is currently configured with no per-user quota.
 
-4. Click **Deploy**.
-5. After it's live: Project → **Settings → Functions → Function Region** → **Frankfurt (fra1)**, then **Redeploy**. The database is in Frankfurt, so this keeps every screen fast.
+## 4. Configure Vercel
 
-## 4. Install on your iPhone
+1. Import the repository into Vercel.
+2. Add environment variables in Vercel's project settings; use the existing Supabase project only:
 
-1. Open the `https://<your-project>.vercel.app` link in **Safari** and log in.
-2. Share → **Add to Home Screen** → Add.
-3. Open it from the Closet icon.
+   - `NEXT_PUBLIC_SUPABASE_URL`
+   - `SUPABASE_SERVICE_ROLE_KEY` (server-only)
+   - `SESSION_SECRET` (new random value, at least 16 characters)
+   - `CRON_SECRET` (separate random value for scheduled account cleanup)
+   - `AI_PROVIDER`, `AI_API_KEY`, and `AI_MODEL`, if enabling an OpenAI-compatible provider
+   - `AI_BASE_URL` only for `openai-compatible`
+   - `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL` only for Claude
 
-## 5. Final check (from the project brief)
+3. Deploy a private preview and complete all tests before production.
+4. Confirm the production environment contains no `APP_PASSWORD`; sign-in is per-account.
+5. Confirm the scheduled `/api/cron/cleanup-accounts` job is active.
+6. After launch, rotate `SESSION_SECRET` to invalidate all app sessions if needed.
 
-- [ ] Opens from the home-screen icon, full-screen
-- [ ] Log in works
-- [ ] Closet shows your 37 items
-- [ ] Today → **Date night** + **Mild** shows 3 picks
-- [ ] (With the AI key) Add → photo → Auto-tag fills the form
-- [ ] (With the AI key) Rate → selfie → score and swaps
+## 5. Final launch check
 
-## Later changes
-
-- Every push to `main` on GitHub redeploys automatically.
-- To sign out every device (for example a lost phone): change `SESSION_SECRET` in Vercel and redeploy. Changing only `APP_PASSWORD` keeps existing logins valid for up to 30 days.
-- To change a setting (for example the AI model): Vercel → Settings → Environment Variables → edit → **Redeploy**.
-- Free Supabase projects pause after about a week with no use. If the app says it can't reach the database, open the Supabase dashboard and click **Restore**.
+- [ ] Existing closet data belongs to the intended owner account.
+- [ ] Two-account isolation tests pass for database records and photos.
+- [ ] The bucket is private and signed photo URLs expire.
+- [ ] Signup age confirmation is visible and account deletion works as specified.
+- [ ] Build, lint, type-check, tests, and mobile checks pass.
+- [ ] Backups and a tested restore procedure are available.
+- [ ] AI provider, privacy, and cost settings are understood.

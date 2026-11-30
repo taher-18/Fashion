@@ -29,7 +29,7 @@ Format: rule → effect (points) → reason text shown to Taher.
 18. Cream/beige shirt + black trousers + black shoes → +1.5 → "Polished and clean"
 
 ## Occasion fit
-19. Average outfit formality vs occasion target: -2 per 1.0 gap. Within 0.35 → "Right level of dressy"
+19. Average outfit formality vs occasion target: -2 per 1.0 gap; high-formality occasions weigh the gap more. Within 0.35 → "Right level of dressy"
 20. Joggers on Date or Her family → -3 → "Joggers are too relaxed here"
 21. Ripped jeans on Her family → -2; on Date → -0.8
 22. Fleece hoodie on Her family → -1.5
@@ -37,7 +37,14 @@ Format: rule → effect (points) → reason text shown to Taher.
 24. Puffer (bulky) indoors (Cinema) when weather is not Cold → -1 → "Puffer is bulky in a cinema seat"
 25. Puffer on Date / Her family → -0.5 (prefer suede or a cleaner jacket)
 26. Meeting her family: prefer mature smart-casual (dark jeans or trousers, clean light top, suede or neat jacket, clean shoes).
-27. Semi-formal: needs a shirt; tuck it in; black belt with black trousers; watch.
+27. Semi-formal: requires a shirt, trousers, and dress shoes; prefer a blazer; tuck the shirt in and add a belt/watch when available.
+
+## Weather fit
+- Hot: no mid-layer or jacket; favor the lightest tops and pants, especially tees for casual occasions.
+- Warm: no mid-layer or jacket; favor a light shirt for smart-casual occasions and avoid overly warm tops.
+- Mild: use one mid-layer or one light jacket, never both.
+- Cold: use a mid-layer and jacket; favor a warmer outer layer.
+- Items marked for confirmation, worn out, damaged, broken, or gym-only are not suggested for everyday outfits.
 
 ## Taste notes (Taher's own words)
 - He wants ONE clear best answer, not a long list of maybes.
@@ -50,3 +57,8 @@ Format: rule → effect (points) → reason text shown to Taher.
 ## History
 - Main top or jacket worn in the last 3 outfits → -1.2 → "You wore this recently"
 - Combo rated thumbs up before → +1; thumbs down → -2
+
+## Rejection feedback
+- "Not this" is stored separately from worn history, with its occasion and weather.
+- Skip an exact rejected combination when other valid outfits exist; lightly penalize similar rejections only for the same context.
+- Use a bounded recent history. Feedback must never override weather, occasion, or closet availability rules.

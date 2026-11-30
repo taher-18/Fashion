@@ -1,6 +1,8 @@
 // Browser-side fetch helpers. Throw an Error with the server's message on failure.
 
 import type { Item } from "@/lib/types";
+import type { OutfitPlan, Weather } from "@/lib/types";
+import type { SuggestionView } from "@/lib/suggestions";
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
   let res: Response;
@@ -40,7 +42,30 @@ export const api = {
 export const outfitApi = {
   wear: (body: { item_ids: string[]; occasion_id: string | null; weather: string | null }) =>
     call<{ outfit: { id: string } }>("/api/outfits/wear", json("POST", body)),
+  reject: (body: { item_ids: string[]; occasion_id: string; weather: Weather }) =>
+    call<{ rejection: { id: string } }>("/api/outfits/rejections", json("POST", body)),
   rate: (id: string, rating: -1 | 0 | 1) => call<{ outfit: { id: string; rating: number } }>(`/api/outfits/${id}`, json("PATCH", { rating })),
+};
+
+export const planApi = {
+  suggestions: (body: { occasion_id: string; weather: Weather }) =>
+    call<{ outfits: SuggestionView[]; emptyReason: string | null }>(
+      "/api/outfits/suggest",
+      json("POST", { ...body, anchor_id: null, limit: 3 }),
+    ),
+  save: (body: { planned_on: string; item_ids: string[]; occasion_id: string; weather: Weather }) =>
+    call<{ plan: OutfitPlan }>("/api/outfits/plans", json("POST", body)),
+  remove: (planned_on: string) =>
+    call<{ ok: true }>("/api/outfits/plans", json("DELETE", { planned_on })),
+};
+
+export const accountApi = {
+  updateCredentials: (body: { current_password: string; email?: string; password?: string }) =>
+    call<{ ok: true; email: string }>("/api/account/credentials", json("PATCH", body)),
+};
+
+export const fitCheckApi = {
+  delete: (id: string) => call<{ ok: true }>(`/api/fit-checks/${id}`, { method: "DELETE" }),
 };
 
 export type TagSuggestion = {
@@ -79,4 +104,6 @@ export const aiApi = {
     form.append("occasion_id", occasionId);
     return call<{ result: RateResponse }>("/api/ai/rate", { method: "POST", body: form });
   },
+  chooseOutfit: (body: { occasion_id: string; weather: Weather; anchor_id: string | null }) =>
+    call<{ outfit: SuggestionView; reason: string }>("/api/ai/choose-outfit", json("POST", body)),
 };

@@ -51,7 +51,7 @@ const label = "mb-2 block text-sm font-semibold";
 const input =
   "h-12 w-full rounded-xl border border-neutral-300 bg-white px-4 text-base outline-none focus:border-neutral-900 dark:border-neutral-700 dark:bg-neutral-900 dark:focus:border-neutral-300";
 const chip = "inline-flex h-11 items-center rounded-full border px-4 text-sm font-medium";
-const on = "border-neutral-900 bg-neutral-900 text-white dark:border-white dark:bg-white dark:text-neutral-900";
+const on = "border-amber-800 bg-amber-800 text-white dark:border-amber-300 dark:bg-amber-300 dark:text-neutral-950";
 const off = "border-neutral-200 text-neutral-700 dark:border-neutral-800 dark:text-neutral-300";
 
 export default function ItemForm({
@@ -204,22 +204,25 @@ export default function ItemForm({
       {ai && (
         <div className="-mt-3">
           {ai.enabled ? (
-            <button
-              type="button"
-              onClick={onAutoTag}
-              disabled={!photo || busy !== null}
-              className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-violet-300 bg-violet-50 text-base font-semibold text-violet-900 disabled:opacity-50 dark:border-violet-800 dark:bg-violet-950/40 dark:text-violet-200"
-            >
-              {busy === "tag" ? <LoaderCircle className="size-5 animate-spin" aria-hidden /> : <Sparkles className="size-5" aria-hidden />}
-              {busy === "tag" ? "Looking at it…" : photo ? "Auto-tag with AI" : "Add a photo to auto-tag"}
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={onAutoTag}
+                disabled={!photo || busy !== null}
+                className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-amber-300 bg-amber-50 text-base font-semibold text-amber-900 disabled:opacity-50 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+              >
+                {busy === "tag" ? <LoaderCircle className="size-5 animate-spin" aria-hidden /> : <Sparkles className="size-5" aria-hidden />}
+                {busy === "tag" ? "Looking at it…" : photo ? "Auto-tag with AI" : "Add a photo to auto-tag"}
+              </button>
+              <p className="mt-2 text-xs text-neutral-500 dark:text-neutral-400">Tapping this sends the photo to your configured AI provider for tags. The AI request doesn&apos;t save the photo.</p>
+            </>
           ) : (
             <p className="rounded-xl bg-neutral-100 px-4 py-3 text-sm text-neutral-600 dark:bg-neutral-900 dark:text-neutral-400">
               <Sparkles className="mr-1.5 inline size-4 align-[-3px]" aria-hidden />
               AI is off. {ai.reason} You can still fill it in by hand.
             </p>
           )}
-          {aiNote && <p className="mt-2 text-sm text-violet-700 dark:text-violet-300">{aiNote}</p>}
+          {aiNote && <p className="mt-2 text-sm text-amber-800 dark:text-amber-200">{aiNote}</p>}
         </div>
       )}
 
@@ -271,7 +274,7 @@ export default function ItemForm({
               aria-label={COLOR_INFO[c].label}
               aria-pressed={d.color === c}
               onClick={() => set("color", c)}
-              className={`flex h-12 items-center justify-center rounded-xl ${d.color === c ? "ring-2 ring-neutral-900 dark:ring-white" : ""}`}
+              className={`flex h-12 items-center justify-center rounded-xl ${d.color === c ? "ring-2 ring-amber-700 dark:ring-amber-300" : ""}`}
             >
               <Swatch color={c} className="size-8" />
             </button>
@@ -345,7 +348,7 @@ export default function ItemForm({
         <button
           type="submit"
           disabled={busy !== null}
-          className="inline-flex h-12 flex-[2] items-center justify-center gap-2 rounded-xl bg-neutral-900 text-base font-semibold text-white disabled:opacity-50 dark:bg-white dark:text-neutral-900"
+          className="inline-flex h-12 flex-[2] items-center justify-center gap-2 rounded-xl bg-amber-800 text-base font-semibold text-white disabled:opacity-50 dark:bg-amber-300 dark:text-neutral-950"
         >
           {busy === "save" && <LoaderCircle className="size-5 animate-spin" aria-hidden />}
           {busy === "save" ? "Saving…" : item ? "Save changes" : "Save item"}

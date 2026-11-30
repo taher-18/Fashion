@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { connection } from "next/server";
+import { redirect } from "next/navigation";
 import PieceRow, { type Piece } from "@/components/PieceRow";
 import RateButtons from "@/components/RateButtons";
 import { dbConfigured } from "@/lib/db/client";
 import { listItems } from "@/lib/db/items";
 import { listOccasions } from "@/lib/db/occasions";
 import { listWorn } from "@/lib/db/outfits";
+import { getCurrentUserId } from "@/lib/session";
 import { signPhotoUrls } from "@/lib/db/storage";
 import { shortLabel } from "@/lib/engine/rules";
 import { formatDate, pretty } from "@/lib/format";
@@ -16,10 +18,12 @@ export default async function HistoryPage() {
     return <p className="p-5 text-sm text-neutral-500">Supabase isn&apos;t set up yet. Add the keys to .env.local.</p>;
   }
 
-  const [worn, items, occasions] = await Promise.all([listWorn(60), listItems(), listOccasions()]);
+  const userId = await getCurrentUserId();
+  if (!userId) redirect("/login");
+  const [worn, items, occasions] = await Promise.all([listWorn(userId, 60), listItems(userId), listOccasions(userId)]);
   const byId = new Map(items.map((i) => [i.id, i]));
   const occLabel = new Map(occasions.map((o) => [o.id, shortLabel(o.label)]));
-  const urls = await signPhotoUrls(worn.flatMap((w) => w.item_ids).map((id) => byId.get(id)?.photo_path ?? null));
+  const urls = await signPhotoUrls(userId, worn.flatMap((w) => w.item_ids).map((id) => byId.get(id)?.photo_path ?? null));
 
   // Group by day, newest first (listWorn is already sorted)
   const days: { date: string; entries: typeof worn }[] = [];

@@ -1,6 +1,6 @@
 # WARDROBE (merged from Claude + ChatGPT notes, Nov 2026)
 
-Items marked **[confirm]** might be a duplicate or might not be owned. They load with `needs_confirm = true` so the app shows a "Confirm this item" chip; Taher fixes them in the app.
+Items marked **[confirm]** might be a duplicate or might not be owned. They load with `needs_confirm = true` so the app shows a "Confirm this item" chip; Taher fixes them in the app. Outfit suggestions skip these items until they are confirmed.
 
 ## About Taher (for styling only)
 - Man, 22, Cairo. Short dark curly/wavy hair, trimmed beard. Build: unknown.

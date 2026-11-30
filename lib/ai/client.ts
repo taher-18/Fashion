@@ -93,7 +93,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 type AskOptions<S extends z.ZodType> = {
   system: string;
-  image: ArrayBuffer;
+  image?: ArrayBuffer;
   text: string;
   schema: S;
   /** "low" for quick tagging, "medium" for judging a fit. */
@@ -162,10 +162,12 @@ async function askClaude<S extends z.ZodType>(cfg: { key: string; model: string 
       messages: [
         {
           role: "user",
-          content: [
-            { type: "image", source: { type: "base64", media_type: "image/jpeg", data: Buffer.from(opts.image).toString("base64") } },
-            { type: "text", text: opts.text },
-          ],
+          content: opts.image
+            ? [
+                { type: "image", source: { type: "base64", media_type: "image/jpeg", data: Buffer.from(opts.image).toString("base64") } },
+                { type: "text", text: opts.text },
+              ]
+            : [{ type: "text", text: opts.text }],
         },
       ],
       output_config: { effort: opts.effort, format: zodOutputFormat(opts.schema) },
@@ -205,10 +207,12 @@ async function askOpenAiStyle<S extends z.ZodType>(
       { role: "system", content: opts.system },
       {
         role: "user",
-        content: [
-          { type: "text", text: opts.text },
-          { type: "image_url", image_url: { url: `data:image/jpeg;base64,${Buffer.from(opts.image).toString("base64")}` } },
-        ],
+        content: opts.image
+          ? [
+              { type: "text", text: opts.text },
+              { type: "image_url", image_url: { url: `data:image/jpeg;base64,${Buffer.from(opts.image).toString("base64")}` } },
+            ]
+          : opts.text,
       },
     ],
     // Best-effort schema mode (strict is only for text models on Groq); zod checks the result anyway.

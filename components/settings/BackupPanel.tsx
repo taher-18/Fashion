@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Download, LoaderCircle, Upload } from "lucide-react";
 
-type Counts = { occasions: number; itemsAdded: number; itemsUpdated: number; itemsSkipped: number; outfits: number };
+type Counts = { occasions: number; itemsAdded: number; itemsUpdated: number; itemsSkipped: number; outfits: number; plans: number; rejections: number };
 
 /** Export the closet as JSON, or merge a JSON backup back in. */
 export default function BackupPanel() {
@@ -34,6 +34,8 @@ export default function BackupPanel() {
         c.itemsSkipped ? `${c.itemsSkipped} skipped (already in your closet)` : null,
         c.occasions ? `${c.occasions} occasions` : null,
         c.outfits ? `${c.outfits} history entries` : null,
+        c.plans ? `${c.plans} planned outfits` : null,
+        c.rejections ? `${c.rejections} rejected-outfit feedback entries` : null,
       ].filter(Boolean);
       setMessage({ ok: true, text: `Imported: ${parts.join(", ")}.` });
       router.refresh();
@@ -48,7 +50,7 @@ export default function BackupPanel() {
   return (
     <div className="flex flex-col gap-3">
       <p className="text-sm text-neutral-500 dark:text-neutral-400">
-        Export saves your items, occasions and history as a JSON file. Import merges a file back in and never deletes anything. Photos stay in Supabase.
+        Export saves your items, occasions, history, plans and outfit feedback as a JSON file. Import merges a file back in and never deletes anything. Photos stay in Supabase.
       </p>
       <div className="flex gap-3">
         <a href="/api/export" download className={btn}>

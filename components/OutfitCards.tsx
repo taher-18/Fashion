@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { CircleCheck, LoaderCircle, TriangleAlert } from "lucide-react";
+import { Check, CircleCheck, LoaderCircle, TriangleAlert } from "lucide-react";
 import PieceRow from "@/components/PieceRow";
 import { outfitApi } from "@/lib/client/api";
 import type { SuggestionView } from "@/lib/suggestions";
@@ -14,17 +14,24 @@ export default function OutfitCards({
   outfits,
   occasionId,
   weather,
+  singlePick = false,
+  badgeLabel,
+  onNotThis,
 }: {
   outfits: SuggestionView[];
   occasionId: string;
   weather: Weather;
+  singlePick?: boolean;
+  badgeLabel?: string;
+  onNotThis?: (outfit: SuggestionView) => void;
 }) {
   const [dismissed, setDismissed] = useState<Set<number>>(new Set());
   const [wornIdx, setWornIdx] = useState<number | null>(null);
   const [busyIdx, setBusyIdx] = useState<number | null>(null);
+  const [rejectingIdx, setRejectingIdx] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const visible = outfits.map((o, idx) => ({ o, idx })).filter(({ idx }) => !dismissed.has(idx)).slice(0, 3);
+  const visible = outfits.map((o, idx) => ({ o, idx })).filter(({ idx }) => !dismissed.has(idx)).slice(0, singlePick ? 1 : 3);
 
   async function wear(idx: number) {
     setBusyIdx(idx);
@@ -36,6 +43,19 @@ export default function OutfitCards({
       setError((e as Error).message);
     }
     setBusyIdx(null);
+  }
+
+  async function reject(idx: number) {
+    setRejectingIdx(idx);
+    setError(null);
+    try {
+      await outfitApi.reject({ item_ids: outfits[idx].itemIds, occasion_id: occasionId, weather });
+      if (onNotThis) onNotThis(outfits[idx]);
+      else setDismissed((prev) => new Set(prev).add(idx));
+    } catch (e) {
+      setError((e as Error).message);
+    }
+    setRejectingIdx(null);
   }
 
   if (visible.length === 0) {
@@ -65,7 +85,7 @@ export default function OutfitCards({
                   : "bg-neutral-100 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200"
               }`}
             >
-              {BADGES[pos]}
+              {badgeLabel ?? BADGES[pos]}
             </span>
 
             <div className="mt-3">
@@ -97,23 +117,25 @@ export default function OutfitCards({
                 </Link>
               </p>
             ) : (
-              <div className="mt-4 flex gap-3">
+              <div className="mt-4 flex flex-col gap-2">
                 <button
                   type="button"
                   onClick={() => wear(idx)}
-                  disabled={busyIdx !== null || wornIdx !== null}
-                  className="inline-flex h-11 flex-[2] items-center justify-center gap-2 rounded-xl bg-neutral-900 text-sm font-semibold text-white disabled:opacity-40 dark:bg-white dark:text-neutral-900"
+                  disabled={busyIdx !== null || rejectingIdx !== null || wornIdx !== null}
+                  className="inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-amber-800 px-4 text-base font-semibold text-white shadow-sm hover:bg-amber-900 disabled:opacity-50 dark:bg-amber-300 dark:text-neutral-950 dark:hover:bg-amber-200"
                 >
                   {busyIdx === idx && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
+                  {busyIdx !== idx && <Check className="size-5" aria-hidden />}
                   I&apos;m wearing this
                 </button>
                 <button
                   type="button"
-                  onClick={() => setDismissed((prev) => new Set(prev).add(idx))}
-                  disabled={busyIdx !== null}
-                  className="h-11 flex-1 rounded-xl border border-neutral-300 text-sm font-semibold dark:border-neutral-700"
+                  onClick={() => reject(idx)}
+                  disabled={busyIdx !== null || rejectingIdx !== null}
+                  className="min-h-11 w-full rounded-xl border border-neutral-300 text-sm font-medium text-neutral-700 dark:border-neutral-700 dark:text-neutral-300"
                 >
-                  Not this
+                  {rejectingIdx === idx && <LoaderCircle className="mr-2 inline size-4 animate-spin" aria-hidden />}
+                  {rejectingIdx === idx ? "Saving feedback…" : "Not this"}
                 </button>
               </div>
             )}

@@ -1,9 +1,11 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Plus } from "lucide-react";
 import ItemThumb from "@/components/ItemThumb";
 import Swatch from "@/components/Swatch";
 import { dbConfigured } from "@/lib/db/client";
 import { listItems } from "@/lib/db/items";
+import { getCurrentUserId } from "@/lib/session";
 import { signPhotoUrls } from "@/lib/db/storage";
 import { COLOR_INFO } from "@/lib/engine/colors";
 import { CATEGORIES, CATEGORY_LABELS, COLORS, type Category, type Color, type Item } from "@/lib/types";
@@ -35,7 +37,7 @@ function hrefWith(f: Filters, change: Partial<Filters>): string {
 
 const chip =
   "inline-flex h-11 shrink-0 items-center gap-2 rounded-full border px-4 text-sm font-medium whitespace-nowrap";
-const chipOn = "border-neutral-900 bg-neutral-900 text-white dark:border-white dark:bg-white dark:text-neutral-900";
+const chipOn = "border-amber-800 bg-amber-800 text-white dark:border-amber-300 dark:bg-amber-300 dark:text-neutral-950";
 const chipOff = "border-neutral-200 text-neutral-700 dark:border-neutral-800 dark:text-neutral-300";
 
 export default async function ClosetPage({ searchParams }: { searchParams: SP }) {
@@ -45,11 +47,13 @@ export default async function ClosetPage({ searchParams }: { searchParams: SP })
     return <p className="p-5 text-sm text-neutral-500">Supabase isn&apos;t set up yet. Add the keys to .env.local.</p>;
   }
 
-  const all = await listItems();
+  const userId = await getCurrentUserId();
+  if (!userId) redirect("/login");
+  const all = await listItems(userId);
   const items = all.filter(
     (i) => (!f.category || i.category === f.category) && (!f.color || i.color === f.color) && (!f.wash || i.in_wash),
   );
-  const urls = await signPhotoUrls(items.map((i) => i.photo_path));
+  const urls = await signPhotoUrls(userId, items.map((i) => i.photo_path));
   const colorsOwned = COLORS.filter((c) => all.some((i) => i.color === c));
   const washCount = all.filter((i) => i.in_wash).length;
   const filtering = Boolean(f.category || f.color || f.wash);
@@ -70,7 +74,7 @@ export default async function ClosetPage({ searchParams }: { searchParams: SP })
           </div>
           <Link
             href="/add"
-            className="inline-flex h-11 items-center gap-1.5 rounded-full bg-neutral-900 px-4 text-sm font-semibold text-white dark:bg-white dark:text-neutral-900"
+            className="inline-flex h-11 items-center gap-1.5 rounded-full bg-amber-800 px-4 text-sm font-semibold text-white dark:bg-amber-300 dark:text-neutral-950"
           >
             <Plus className="size-4" aria-hidden /> Add
           </Link>

@@ -8,8 +8,8 @@ export const maxDuration = 60;
 
 // Multipart "file" (JPEG of one clothing item) -> suggested tags for the Add form.
 export async function POST(req: Request) {
-  const denied = await requireLogin();
-  if (denied) return denied;
+  const auth = await requireLogin();
+  if ("response" in auth) return auth.response;
   const status = await aiStatus();
   if (!status.enabled) return NextResponse.json({ error: `AI is off. ${status.reason}`, ai_off: true }, { status: 503 });
 

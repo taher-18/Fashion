@@ -2,12 +2,64 @@
 
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import type { Item, Occasion } from "@/lib/types";
+import { z } from "zod";
+import type { Color, Fit, Item, Occasion, Weather } from "@/lib/types";
 import { AiError, askJson } from "./client";
-import { TAG_SYSTEM, rateSystem } from "./prompts";
+import { PICK_OUTFIT_SYSTEM, TAG_SYSTEM, rateSystem } from "./prompts";
 import { TagResult, rateResultSchema, type RateResult } from "./schemas";
+import type { RatingFeedback, RejectionFeedback } from "@/lib/engine/rating-feedback";
 
 const clamp = (n: number) => Math.min(5, Math.max(1, Math.round(n)));
+
+export type OutfitChoiceCandidate = {
+  id: string;
+  pieces: {
+    name: string;
+    category: Item["category"];
+    subtype: string;
+    color: Color;
+    fit: Fit | null;
+    formality: number;
+    warmth: number;
+    flags: string[];
+  }[];
+};
+
+export async function chooseOutfitWithAi(input: {
+  candidates: OutfitChoiceCandidate[];
+  occasion: Occasion;
+  weather: Weather;
+  preferences: { favoriteColors: Color[]; preferredFits: Fit[] };
+  ratingFeedback: RatingFeedback;
+  rejectionFeedback: RejectionFeedback;
+}): Promise<{ candidateId: string; reason: string }> {
+  if (input.candidates.length === 0) throw new AiError("There aren't any valid outfits for the AI to choose from.", 400);
+  const candidateIds = input.candidates.map((candidate) => candidate.id) as [string, ...string[]];
+  const schema = z.object({
+    candidate_id: z.enum(candidateIds),
+    reason: z.string().trim().min(1).max(180),
+  }).strict();
+  const choice = await askJson({
+    system: PICK_OUTFIT_SYSTEM,
+    text: JSON.stringify({
+      occasion: {
+        label: input.occasion.label,
+        target_formality: input.occasion.target_formality,
+        strict: input.occasion.strict,
+        indoor: input.occasion.indoor,
+      },
+      weather: input.weather,
+      preferences: input.preferences,
+      rating_feedback: input.ratingFeedback,
+      rejected_outfits: input.rejectionFeedback,
+      candidates: input.candidates,
+    }),
+    schema,
+    effort: "low",
+    maxTokens: 300,
+  });
+  return { candidateId: choice.candidate_id, reason: choice.reason };
+}
 
 export async function tagItem(photo: ArrayBuffer): Promise<TagResult> {
   const out = await askJson({

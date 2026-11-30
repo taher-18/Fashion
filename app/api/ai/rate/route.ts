@@ -12,8 +12,8 @@ export const maxDuration = 60;
 
 // Multipart "file" (mirror selfie JPEG) + "occasion_id" -> score, verdict, fixes and swaps from the closet.
 export async function POST(req: Request) {
-  const denied = await requireLogin();
-  if (denied) return denied;
+  const auth = await requireLogin();
+  if ("response" in auth) return auth.response;
   const status = await aiStatus();
   if (!status.enabled) return NextResponse.json({ error: `AI is off. ${status.reason}`, ai_off: true }, { status: 503 });
 
@@ -24,23 +24,23 @@ export async function POST(req: Request) {
   if (typeof occasionId !== "string" || !occasionId) return jsonError("Pick where you're going", 400);
 
   try {
-    const [occasions, items] = await Promise.all([listOccasions(), listItems()]);
+    const [occasions, items] = await Promise.all([listOccasions(auth.userId), listItems(auth.userId)]);
     const occasion = occasions.find((o) => o.id === occasionId);
     if (!occasion) return jsonError("Unknown occasion", 404);
 
     const result = await rateFit(photo.bytes, occasion, items);
 
     // Save the selfie + verdict (fit_checks) only once the AI answered.
-    const photoPath = await uploadSelfie(photo.bytes);
+    const photoPath = await uploadSelfie(auth.userId, photo.bytes);
     try {
-      await saveFitCheck({ photo_path: photoPath, occasion_id: occasion.id, ai_result: result });
+      await saveFitCheck(auth.userId, { photo_path: photoPath, occasion_id: occasion.id, ai_result: result });
     } catch (e) {
-      await removePhotos([photoPath]);
+      await removePhotos(auth.userId, [photoPath]);
       throw e;
     }
 
     const byId = new Map(items.map((i) => [i.id, i]));
-    const urls = await signPhotoUrls(result.swaps.map((s) => byId.get(s.item_id)?.photo_path ?? null));
+    const urls = await signPhotoUrls(auth.userId, result.swaps.map((s) => byId.get(s.item_id)?.photo_path ?? null));
     const swaps = result.swaps.flatMap((s) => {
       const it = byId.get(s.item_id);
       if (!it) return [];

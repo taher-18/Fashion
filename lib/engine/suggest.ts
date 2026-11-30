@@ -3,7 +3,7 @@
 
 import type { Category, Weather } from "../types.ts";
 import { clothing, isFleece, scoreOutfit, shortLabel } from "./rules.ts";
-import type { EngineItem, EngineOccasion, HistoryEntry, Outfit, Reason, ScoredOutfit, SuggestInput, SuggestResult } from "./types.ts";
+import type { EngineItem, EngineOccasion, HistoryEntry, Outfit, Reason, RejectionEntry, ScoredOutfit, SuggestInput, SuggestResult } from "./types.ts";
 
 const SLOTS = ["base", "mid", "jacket", "pants", "shoes"] as const;
 
@@ -32,8 +32,14 @@ const NEED: Record<Category, string> = {
   accessory: "accessory",
 };
 
-/** Hard bans for strict occasions (Her family): these pieces can never appear. */
+/** Excludes pieces that are unconfirmed, unsuitable, or banned for the occasion. */
 export function isBanned(item: EngineItem, occ: EngineOccasion): boolean {
+  const notes = item.notes?.toLowerCase() ?? "";
+  if (/(?:worn out|damaged|broken)/.test(notes)) return true;
+  if (/\bgym[- ]only\b/.test(notes) && !/\bgym\b/i.test(occ.label)) return true;
+  if (occ.id === "semi_formal" && item.category === "base" && item.subtype !== "shirt") return true;
+  if (occ.id === "semi_formal" && item.category === "pants" && item.subtype !== "trousers") return true;
+  if (occ.id === "semi_formal" && item.category === "shoes" && !["dress_shoes", "loafers"].includes(item.subtype)) return true;
   if (!occ.strict) return false;
   return item.subtype === "joggers" || item.flags.includes("ripped") || isFleece(item);
 }
@@ -75,6 +81,32 @@ export function historyReasons(o: Outfit, history: HistoryEntry[]): Reason[] {
   return reasons;
 }
 
+function rejectionReasons(o: Outfit, rejections: RejectionEntry[], byId: Map<string, EngineItem>): Reason[] {
+  const ids = clothing(o).map((item) => item.id);
+  let exact = 0;
+  let similar = 0;
+  for (const rejection of rejections) {
+    const rejectedIds = rejection.item_ids.filter((id) => byId.get(id)?.category !== "accessory");
+    const overlap = ids.filter((id) => rejectedIds.includes(id)).length;
+    if (rejectedIds.length === ids.length && overlap === ids.length) exact++;
+    else if (overlap >= 3) similar++;
+  }
+  const reasons: Reason[] = [];
+  if (exact) {
+    reasons.push({
+      text: exact > 1 ? "You rejected this outfit more than once" : "You rejected this outfit before",
+      points: -4 * Math.min(exact, 2),
+    });
+  }
+  if (similar) {
+    reasons.push({
+      text: "Similar to an outfit you rejected for this occasion and weather",
+      points: -0.75 * Math.min(similar, 3),
+    });
+  }
+  return reasons;
+}
+
 function finalize(outfit: Outfit, score: number, reasons: Reason[]): ScoredOutfit {
   const merged = new Map<string, number>();
   for (const r of reasons) merged.set(r.text, (merged.get(r.text) ?? 0) + r.points);
@@ -94,11 +126,26 @@ export function suggestOutfits(input: SuggestInput): SuggestResult {
   const { occasion: occ, weather } = input;
   const limit = input.limit ?? 3;
   const history = input.history ?? [];
-  const pool = input.items.filter((i) => !i.in_wash);
+  const rejections = (input.rejections ?? []).filter(
+    (rejection) => rejection.occasion_id === occ.id && rejection.weather === weather,
+  );
+  const preferences = input.preferences;
+  const avoidedItems = new Set(preferences?.avoidedItemIds ?? []);
+  const avoidedSubtypes = new Set(preferences?.avoidedSubtypes ?? []);
+  if (input.anchorId && (avoidedItems.has(input.anchorId) || input.items.some((i) => i.id === input.anchorId && avoidedSubtypes.has(i.subtype)))) {
+    return empty("That piece is on your avoid list.");
+  }
+  const eligible = input.items.filter((i) => !i.in_wash && !avoidedItems.has(i.id) && !avoidedSubtypes.has(i.subtype));
+  const pool = eligible.filter((i) => !i.needs_confirm);
   const usable = pool.filter((i) => !isBanned(i, occ));
 
-  const anchor = input.anchorId ? pool.find((i) => i.id === input.anchorId) ?? null : null;
-  if (input.anchorId && !anchor) return empty("That piece is in the wash or no longer in your closet.");
+  const anchorItem = input.anchorId ? input.items.find((i) => i.id === input.anchorId) ?? null : null;
+  if (input.anchorId && !anchorItem) return empty("That piece is no longer in your closet.");
+  if (anchorItem?.in_wash) return empty("That piece is in the wash.");
+  if (anchorItem && avoidedItems.has(anchorItem.id)) return empty("That piece is on your avoid list.");
+  if (anchorItem && avoidedSubtypes.has(anchorItem.subtype)) return empty("That piece's type is on your avoid list.");
+  if (anchorItem?.needs_confirm) return empty(`Confirm the ${anchorItem.name} in your closet before using it.`);
+  const anchor = anchorItem;
   if (anchor && isBanned(anchor, occ)) return empty(`The ${anchor.name} doesn't work for ${shortLabel(occ.label)}.`);
 
   const by = (cat: Category) =>
@@ -138,8 +185,16 @@ export function suggestOutfits(input: SuggestInput): SuggestResult {
     if (plans.every((p) => p.mid)) needed.push("mid");
     if (plans.every((p) => p.jacket === "any")) needed.push("jacket");
     const missing = needed.find((c) => by(c).length === 0);
-    if (missing) return empty(`No outfits: you need at least one ${NEED[missing]} that's not in the wash.`);
-    return empty(`No outfits for ${weather} weather: you need a mid layer or a light jacket that's not in the wash.`);
+    if (missing) {
+      const unconfirmed = eligible.some((item) => item.category === missing && item.needs_confirm && !isBanned(item, occ));
+      const neededName = occ.id === "semi_formal"
+        ? missing === "base" ? "shirt" : missing === "pants" ? "pair of trousers" : missing === "shoes" ? "pair of dress shoes" : NEED[missing]
+        : NEED[missing];
+      if (unconfirmed) return empty(`Confirm at least one ${neededName} in your closet before getting outfit ideas.`);
+      if (occ.id === "semi_formal") return empty(`Semi-formal needs a ${neededName} that's available and ready to wear.`);
+      return empty(`No outfits: you need at least one ${neededName} that's available and ready to wear.`);
+    }
+    return empty(`No outfits for ${weather} weather: you need a mid layer or a light jacket that's available and ready to wear.`);
   }
 
   // Build around: every outfit must contain the chosen piece. Mild weather has two layer plans
@@ -148,15 +203,19 @@ export function suggestOutfits(input: SuggestInput): SuggestResult {
   const kept = mustHave ? candidates.filter((c) => clothing(c).some((i) => i.id === mustHave)) : candidates;
 
   // Score, apply history, rank
+  const byId = new Map(input.items.map((item) => [item.id, item]));
   const scored = kept.map((o) => {
-    const { score, reasons } = scoreOutfit(o, occ, weather);
+    const { score, reasons } = scoreOutfit(o, occ, weather, preferences);
     const hist = historyReasons(o, history);
-    const total = score + hist.reduce((s, r) => s + r.points, 0);
-    return { o, total, reasons: [...reasons, ...hist] };
+    const rejected = rejectionReasons(o, rejections, byId);
+    const total = score + [...hist, ...rejected].reduce((s, r) => s + r.points, 0);
+    return { o, total, reasons: [...reasons, ...hist, ...rejected] };
   });
-  scored.sort((a, b) => b.total - a.total || idKey(a.o).localeCompare(idKey(b.o)));
+  const unRejected = scored.filter((candidate) => !rejections.some((rejection) => rejectionKey(rejection.item_ids, byId) === idKey(candidate.o)));
+  const rankable = unRejected.length > 0 ? unRejected : scored;
+  rankable.sort((a, b) => b.total - a.total || idKey(a.o).localeCompare(idKey(b.o)));
 
-  const ranked = scored.map((s) => finalize(s.o, s.total, s.reasons));
+  const ranked = rankable.map((s) => finalize(s.o, s.total, s.reasons));
   const picks = pickDiverse(ranked, limit);
 
   // Accessories: the anchor if it is one, and belt + watch for semi-formal
@@ -181,4 +240,7 @@ export function suggestOutfits(input: SuggestInput): SuggestResult {
   return { outfits, emptyReason: null };
 }
 
-const idKey = (o: Outfit) => clothing(o).map((i) => i.id).join("|");
+const canonicalKey = (ids: string[]) => [...ids].sort().join("|");
+const idKey = (o: Outfit) => canonicalKey(clothing(o).map((i) => i.id));
+const rejectionKey = (ids: string[], byId: Map<string, EngineItem>) =>
+  canonicalKey(ids.filter((id) => byId.get(id)?.category !== "accessory"));

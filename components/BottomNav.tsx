@@ -29,7 +29,7 @@ export default function BottomNav() {
                 href={href}
                 aria-current={active ? "page" : undefined}
                 className={`flex h-16 flex-col items-center justify-center gap-1 text-xs font-medium ${
-                  active ? "text-neutral-900 dark:text-white" : "text-neutral-400 dark:text-neutral-500"
+                  active                   ? "text-amber-900 dark:text-amber-300" : "text-neutral-400 dark:text-neutral-500"
                 }`}
               >
                 <Icon className="size-6" strokeWidth={active ? 2.25 : 1.75} aria-hidden />

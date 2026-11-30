@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { SEED_OCCASIONS } from "../seed-occasions.ts";
 import { WEATHERS } from "../types.ts";
+import { isWithinNextSevenDays, nextSevenDates } from "../plan-dates.ts";
 import { clothing, scoreOutfit } from "./rules.ts";
 import { historyReasons, slotDiff, suggestOutfits } from "./suggest.ts";
 import type { EngineItem, EngineOccasion, Outfit } from "./types.ts";
@@ -86,15 +87,115 @@ test("a white tee under a zip hoodie scores higher than a navy tee", () => {
   assert.ok(reasonTexts(navy).includes("Go lighter under the zip"));
 });
 
-test("the 3 results are diverse for every occasion and weather", () => {
+test("style preferences boost matching outfits and exclude avoided pieces and types", () => {
+  const friends = occasion("friends");
+  const plain = scoreOutfit(outfit({ base: whiteTee, pants: slimJeans, shoes: whiteSneakers }), friends, "warm");
+  const preferred = scoreOutfit(
+    outfit({ base: whiteTee, pants: slimJeans, shoes: whiteSneakers }),
+    friends,
+    "warm",
+    { favoriteColors: ["white"], preferredFits: ["slim"] },
+  );
+  assert.ok(preferred.score > plain.score);
+  assert.ok(preferred.reasons.some((reason) => reason.text.includes("favorite colors")));
+
+  const withoutWhiteTee = suggestOutfits({
+    items: seed,
+    occasion: friends,
+    weather: "warm",
+    preferences: { favoriteColors: [], preferredFits: [], avoidedItemIds: [whiteTee.id], avoidedSubtypes: [] },
+    limit: 6,
+  });
+  assert.ok(withoutWhiteTee.outfits.length > 0);
+  assert.ok(withoutWhiteTee.outfits.every((pick) => !pick.itemIds.includes(whiteTee.id)));
+
+  const withoutJeans = suggestOutfits({
+    items: seed,
+    occasion: friends,
+    weather: "warm",
+    preferences: { favoriteColors: [], preferredFits: [], avoidedItemIds: [], avoidedSubtypes: ["jeans"] },
+    limit: 6,
+  });
+  assert.ok(withoutJeans.outfits.length > 0);
+  assert.ok(withoutJeans.outfits.every((pick) => pick.outfit.pants.subtype !== "jeans"));
+});
+
+test("suggestions stay diverse across occasions and weather", () => {
+  const confirmedSeed = seed.map((i) => ({ ...i, needs_confirm: false }));
   for (const occ of SEED_OCCASIONS) {
     for (const weather of WEATHERS) {
-      const { outfits } = suggestOutfits({ items: seed, occasion: occ, weather });
-      assert.equal(outfits.length, 3, `${occ.id}/${weather} gave ${outfits.length}`);
+      const { outfits } = suggestOutfits({ items: confirmedSeed, occasion: occ, weather });
+      assert.ok(outfits.length > 0 && outfits.length <= 3, `${occ.id}/${weather} gave ${outfits.length}`);
       for (let a = 0; a < outfits.length; a++)
         for (let b = a + 1; b < outfits.length; b++)
           assert.ok(slotDiff(outfits[a].outfit, outfits[b].outfit) >= 2, `${occ.id}/${weather} picks ${a} and ${b} too similar`);
     }
+  }
+});
+
+test("weather scoring favors lighter clothes in heat and a warmer jacket in cold", () => {
+  const friends = occasion("friends");
+  const lightTop = { ...whiteTee, id: "light-top", warmth: 1 };
+  const warmTop = { ...whiteTee, id: "warm-top", name: "Warm top", warmth: 3 };
+  const base = outfit({ base: lightTop, pants: slimJeans, shoes: whiteSneakers });
+  const warmBase = { ...base, base: warmTop };
+  const hotDifference = scoreOutfit(base, friends, "hot").score - scoreOutfit(warmBase, friends, "hot").score;
+  const mildHeatDifference = scoreOutfit(base, friends, "warm").score - scoreOutfit(warmBase, friends, "warm").score;
+  assert.ok(hotDifference > mildHeatDifference, "hot weather should penalize a warm top more strongly");
+
+  const lightJacket = { ...blackPuffer, id: "light-jacket", warmth: 2 };
+  const warmJacket = { ...blackPuffer, id: "warm-jacket", warmth: 5 };
+  const coldOutfit = (jacket: EngineItem) => outfit({
+    base: whiteTee,
+    mid: navySweat,
+    jacket,
+    pants: slimJeans,
+    shoes: whiteSneakers,
+  });
+  assert.ok(
+    scoreOutfit(coldOutfit(warmJacket), friends, "cold").score > scoreOutfit(coldOutfit(lightJacket), friends, "cold").score,
+    "a warmer jacket should score better in cold weather",
+  );
+});
+
+test("hot casual outfits favor tees while warm casual outfits can favor a light shirt", () => {
+  const confirmedSeed = seed.map((i) => ({ ...i, needs_confirm: false }));
+  const friends = occasion("friends");
+  const hot = suggestOutfits({ items: confirmedSeed, occasion: friends, weather: "hot" }).outfits[0];
+  const warm = suggestOutfits({ items: confirmedSeed, occasion: friends, weather: "warm" }).outfits[0];
+  assert.equal(hot?.outfit.base.subtype, "tee");
+  assert.equal(warm?.outfit.base.subtype, "shirt");
+});
+
+test("semi-formal picks require a shirt, trousers, and dress shoes", () => {
+  const confirmedSeed = seed.map((i) => ({ ...i, needs_confirm: false }));
+  for (const weather of WEATHERS) {
+    const { outfits } = suggestOutfits({ items: confirmedSeed, occasion: occasion("semi_formal"), weather, limit: 6 });
+    assert.ok(outfits.length > 0, `semi_formal/${weather} should have valid picks`);
+    for (const { outfit: o } of outfits) {
+      assert.equal(o.base.subtype, "shirt");
+      assert.equal(o.pants.subtype, "trousers");
+      assert.ok(["dress_shoes", "loafers"].includes(o.shoes.subtype));
+    }
+  }
+});
+
+test("unconfirmed closet items are not recommended", () => {
+  const closet = [
+    ...seed.filter((i) => i.category !== "base"),
+    { ...whiteTee, needs_confirm: true },
+  ];
+  const result = suggestOutfits({ items: closet, occasion: occasion("friends"), weather: "warm" });
+  assert.equal(result.outfits.length, 0);
+  assert.match(result.emptyReason ?? "", /Confirm at least one top/);
+});
+
+test("worn-out and gym-only items are not suggested for everyday outfits", () => {
+  const confirmedSeed = seed.map((i) => ({ ...i, needs_confirm: false }));
+  const shoes = item("Black athletic shoes");
+  for (const occ of [occasion("friends"), occasion("uni")]) {
+    const result = suggestOutfits({ items: confirmedSeed, occasion: occ, weather: "cold", limit: 6 });
+    assert.ok(result.outfits.every((pick) => !pick.itemIds.includes(shoes.id)));
   }
 });
 
@@ -126,10 +227,11 @@ test("items in the wash are never picked", () => {
 
 test("Build around keeps the anchor in every pick, and refuses a jacket on a hot day", () => {
   const suede = item("Tan suede hooded bomber");
-  const res = suggestOutfits({ items: seed, occasion: occasion("date"), weather: "mild", anchorId: suede.id });
+  const confirmedSeed = seed.map((i) => i.id === suede.id ? { ...i, needs_confirm: false } : i);
+  const res = suggestOutfits({ items: confirmedSeed, occasion: occasion("date"), weather: "mild", anchorId: suede.id });
   assert.equal(res.outfits.length, 3);
   for (const o of res.outfits) assert.equal(o.outfit.jacket?.id, suede.id);
-  const hot = suggestOutfits({ items: seed, occasion: occasion("date"), weather: "hot", anchorId: suede.id });
+  const hot = suggestOutfits({ items: confirmedSeed, occasion: occasion("date"), weather: "hot", anchorId: suede.id });
   assert.equal(hot.outfits.length, 0);
   assert.match(hot.emptyReason ?? "", /doesn't fit hot weather/);
 });
@@ -151,7 +253,7 @@ test("Build around keeps a mid layer in every pick on a mild day (regression)", 
 });
 
 test("empty and thin closets explain what's missing in plain words", () => {
-  assert.match(suggestOutfits({ items: [], occasion: occasion("date"), weather: "mild" }).emptyReason ?? "", /at least one top that's not in the wash/);
+  assert.match(suggestOutfits({ items: [], occasion: occasion("date"), weather: "mild" }).emptyReason ?? "", /at least one top that's available and ready to wear/);
   const noShoes = seed.map((i) => (i.category === "shoes" ? { ...i, in_wash: true } : i));
   assert.match(suggestOutfits({ items: noShoes, occasion: occasion("date"), weather: "mild" }).emptyReason ?? "", /pair of shoes/);
   const noJackets = seed.filter((i) => i.category !== "jacket");
@@ -166,5 +268,67 @@ test("history: recent repeats lose points, thumbs up wins points", () => {
   assert.notDeepEqual(clothing(recent.outfit).map((i) => i.id), ids, "yesterday's best pick should not top again");
   const liked = historyReasons(base.outfit, [{ item_ids: ["x", "y", "z"], rating: null }, { item_ids: ["x"], rating: null }, { item_ids: ["y"], rating: null }, { item_ids: ids, rating: 1 }]);
   assert.ok(liked.some((r) => r.text === "You liked this combo before"));
+});
+
+test("rejected outfits are avoided in the same context when alternatives exist", () => {
+  const date = occasion("date");
+  const original = suggestOutfits({ items: seed, occasion: date, weather: "mild", limit: 6 }).outfits;
+  const rejectedIds = original[0].itemIds;
+  const next = suggestOutfits({
+    items: seed,
+    occasion: date,
+    weather: "mild",
+    limit: 6,
+    rejections: [{ item_ids: rejectedIds, occasion_id: date.id, weather: "mild" }],
+  });
+  assert.ok(next.outfits.length > 0);
+  assert.ok(!next.outfits.some((candidate) => candidate.itemIds.length === rejectedIds.length && candidate.itemIds.every((id) => rejectedIds.includes(id))));
+
+  const differentContext = suggestOutfits({
+    items: seed,
+    occasion: date,
+    weather: "mild",
+    rejections: [{ item_ids: rejectedIds, occasion_id: date.id, weather: "cold" }],
+  });
+  assert.deepEqual(differentContext.outfits[0].itemIds, original[0].itemIds);
+});
+
+test("similar rejected outfits lose score in their original context", () => {
+  const friends = occasion("friends");
+  const closet = [
+    whiteTee,
+    navyZip,
+    blackPuffer,
+    slimJeans,
+    item("Black ripped jeans"),
+    whiteSneakers,
+    item("Black BALR high-tops"),
+  ];
+  const original = suggestOutfits({ items: closet, occasion: friends, weather: "cold", limit: 10 }).outfits;
+  assert.ok(original[1], "expected two distinct candidates");
+  const similar = original[0];
+  const rejectedIds = original[1].itemIds;
+  assert.ok(clothing(similar.outfit).filter((piece) => rejectedIds.includes(piece.id)).length >= 3);
+
+  const next = suggestOutfits({
+    items: closet,
+    occasion: friends,
+    weather: "cold",
+    limit: 10,
+    rejections: [{ item_ids: rejectedIds, occasion_id: friends.id, weather: "cold" }],
+  });
+  const similarAgain = next.outfits.find((candidate) =>
+    [...candidate.itemIds].sort().join("|") === [...similar.itemIds].sort().join("|"),
+  );
+  assert.ok(similarAgain, "similar alternatives should remain available");
+  assert.equal(similarAgain.score, similar.score - 0.75);
+});
+
+test("weekly plan dates cover today through six days later across month boundaries", () => {
+  const days = nextSevenDates("2026-11-28");
+  assert.deepEqual(days, ["2026-11-28", "2026-11-29", "2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04"]);
+  assert.equal(isWithinNextSevenDays("2026-12-04", "2026-11-28"), true);
+  assert.equal(isWithinNextSevenDays("2026-12-05", "2026-11-28"), false);
+  assert.equal(isWithinNextSevenDays("2026-02-30", "2026-02-25"), false);
 });
 

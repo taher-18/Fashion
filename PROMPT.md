@@ -5,7 +5,7 @@ Put this whole folder (CLAUDE.md + docs/) in an empty project folder first, open
 ---
 
 <context>
-I'm Taher, a final-year MET student at GUC (Cairo). I know React, Node/Express, MongoDB, React Native, SQL and Python. I want a personal stylist web app for myself only: I save my clothes, tell it where I'm going, and it gives me outfit picks with short reasons. It can also look at a mirror selfie and rate the fit.
+I'm Taher, a final-year MET student at GUC (Cairo). I know React, Node/Express, MongoDB, React Native, SQL and Python. I want a personal stylist web app where people have separate accounts and private closets. Users save clothes, tell the app where they're going, and get outfit picks with short reasons. It can also look at a mirror selfie and rate the fit.
 
 Everything you need is already in this folder. Read these files first, in this order, before writing any code:
 1. CLAUDE.md: project rules and stack (follow them strictly)
@@ -19,8 +19,8 @@ Build the app described in docs/SPEC.md, one phase at a time, starting with Phas
 </task>
 
 <constraints>
-- MUST use the stack in CLAUDE.md: Next.js (App Router) + TypeScript + Tailwind, Supabase (Postgres + Storage), Claude API for vision and suggestions, deployed on Vercel.
-- Single user only: one password login stored as an env var (APP_PASSWORD). No sign-up, no multi-user, no social features.
+- MUST use the stack in CLAUDE.md: Next.js (App Router) + TypeScript + Tailwind, Supabase (Postgres + Storage), AI provider configured by environment, deployed on Vercel.
+- Public email/password sign-up. Every user's clothes, occasions, history, fit checks, and photos must remain private from every other user. Email verification and password reset are out of scope for v1.
 - Mobile-first: I use it on my iPhone 95% of the time. Every screen MUST work at 390px wide. Make it installable as a PWA (home-screen icon).
 - Secrets ONLY in .env.local and Vercel env vars. NEVER hardcode keys. Create .env.example with variable names only.
 - The rule-based outfit engine (docs/STYLE_RULES.md) MUST work with no AI call. The Claude API is used only for: auto-tagging an uploaded clothing photo, rating a mirror selfie, and an optional "ask the stylist" chat. If ANTHROPIC_API_KEY is missing, those features show a clear "AI is off" message and everything else still works.
@@ -31,9 +31,9 @@ Build the app described in docs/SPEC.md, one phase at a time, starting with Phas
 <stop_and_ask>
 Stop and ask me before you:
 - add any npm dependency not listed in CLAUDE.md
-- change the database schema after Phase 1 is done
+- apply a migration or otherwise make any live Supabase database or Storage changes
+- deploy or push to GitHub
 - delete any file you didn't create in this session
-- run anything that deploys, pushes to GitHub, or touches my Supabase/Vercel account
 - spend more than 3 attempts fixing the same error (show me the error instead)
 </stop_and_ask>
 

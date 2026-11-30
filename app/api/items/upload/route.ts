@@ -5,13 +5,13 @@ import { readJpeg } from "@/lib/upload";
 
 // Expects multipart form data with a "file" field holding a JPEG.
 export async function POST(req: Request) {
-  const denied = await requireLogin();
-  if (denied) return denied;
+  const auth = await requireLogin();
+  if ("response" in auth) return auth.response;
   const photo = await readJpeg(await req.formData().catch(() => null));
   if ("error" in photo) return jsonError(photo.error, photo.status);
   try {
-    const path = await uploadItemPhoto(photo.bytes);
-    const urls = await signPhotoUrls([path]);
+    const path = await uploadItemPhoto(auth.userId, photo.bytes);
+    const urls = await signPhotoUrls(auth.userId, [path]);
     return NextResponse.json({ path, url: urls[path] ?? null }, { status: 201 });
   } catch (e) {
     return jsonError((e as Error).message, 500);

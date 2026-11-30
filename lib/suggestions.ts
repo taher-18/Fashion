@@ -1,9 +1,10 @@
 // Server-side glue: loads history, runs the pure engine, and adds photo URLs for the UI.
 
 import { listWorn } from "@/lib/db/outfits";
+import { listRejections } from "@/lib/db/rejections";
 import { signPhotoUrls } from "@/lib/db/storage";
 import { suggestOutfits } from "@/lib/engine/suggest";
-import type { Reason } from "@/lib/engine/types";
+import type { HistoryEntry, Reason, RejectionEntry, StylePreferences } from "@/lib/engine/types";
 import type { Category, Color, Item, Occasion, Weather } from "@/lib/types";
 
 export type PieceView = { id: string; name: string; category: Category; subtype: string; color: Color; photoUrl: string | null };
@@ -11,25 +12,36 @@ export type SuggestionView = { itemIds: string[]; score: number; positives: Reas
 export type SuggestionsResult = { outfits: SuggestionView[]; emptyReason: string | null };
 
 export async function getSuggestions(opts: {
+  userId: string;
   items: Item[];
   occasion: Occasion;
   weather: Weather;
   anchorId?: string | null;
   limit?: number;
+  preferences?: StylePreferences;
+  history?: HistoryEntry[];
+  rejections?: RejectionEntry[];
 }): Promise<SuggestionsResult> {
-  const history = await listWorn(30);
+  const [history, rejections] = await Promise.all([
+    opts.history
+      ? Promise.resolve(opts.history)
+      : listWorn(opts.userId, 30).then((entries) => entries.map((h) => ({ item_ids: h.item_ids, rating: h.rating }))),
+    opts.rejections ?? listRejections(opts.userId, 60),
+  ]);
   const result = suggestOutfits({
     items: opts.items,
     occasion: opts.occasion,
     weather: opts.weather,
     anchorId: opts.anchorId ?? null,
-    history: history.map((h) => ({ item_ids: h.item_ids, rating: h.rating })),
+    preferences: opts.preferences,
+    history,
+    rejections,
     limit: opts.limit ?? 6, // extra picks back up the "Not this" button
   });
 
   const byId = new Map(opts.items.map((i) => [i.id, i]));
   const used = result.outfits.flatMap((o) => o.itemIds).map((id) => byId.get(id)?.photo_path ?? null);
-  const urls = await signPhotoUrls(used);
+  const urls = await signPhotoUrls(opts.userId, used);
 
   return {
     emptyReason: result.emptyReason,

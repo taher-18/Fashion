@@ -13,6 +13,8 @@ export type EngineItem = {
   fit: Fit | null;
   flags: string[];
   in_wash?: boolean;
+  needs_confirm?: boolean;
+  notes?: string | null;
 };
 
 export type EngineOccasion = {
@@ -25,6 +27,14 @@ export type EngineOccasion = {
 
 /** A past outfit, newest first in the history array. */
 export type HistoryEntry = { item_ids: string[]; rating: number | null };
+export type RejectionEntry = { item_ids: string[]; occasion_id: string; weather: Weather };
+
+export type StylePreferences = {
+  favoriteColors: Color[];
+  preferredFits: Fit[];
+  avoidedItemIds: string[];
+  avoidedSubtypes: string[];
+};
 
 export type Outfit = {
   base: EngineItem;
@@ -53,6 +63,8 @@ export type SuggestInput = {
   weather: Weather;
   anchorId?: string | null;
   history?: HistoryEntry[];
+  rejections?: RejectionEntry[];
+  preferences?: StylePreferences;
   /** How many diverse outfits to return (default 3). */
   limit?: number;
 };

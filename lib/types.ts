@@ -85,3 +85,20 @@ export type OutfitWorn = {
   worn_on: string;
   created_at: string;
 };
+
+export type OutfitRejection = {
+  id: string;
+  item_ids: string[];
+  occasion_id: string;
+  weather: Weather;
+  created_at: string;
+};
+
+export type OutfitPlan = {
+  id: string;
+  planned_on: string;
+  item_ids: string[];
+  occasion_id: string;
+  weather: Weather;
+  created_at: string;
+};

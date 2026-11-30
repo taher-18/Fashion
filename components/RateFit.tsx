@@ -9,10 +9,10 @@ import { aiApi, type RateResponse } from "@/lib/client/api";
 import { resizeToJpeg } from "@/lib/client/image";
 
 const chip = "inline-flex h-11 items-center rounded-full border px-4 text-sm font-medium";
-const on = "border-neutral-900 bg-neutral-900 text-white dark:border-white dark:bg-white dark:text-neutral-900";
+const on = "border-amber-800 bg-amber-800 text-white dark:border-amber-300 dark:bg-amber-300 dark:text-neutral-950";
 const off = "border-neutral-200 text-neutral-700 dark:border-neutral-800 dark:text-neutral-300";
 
-export default function RateFit({ occasions }: { occasions: { id: string; label: string }[] }) {
+export default function RateFit({ occasions, provider }: { occasions: { id: string; label: string }[]; provider: string }) {
   const [occasionId, setOccasionId] = useState<string | null>(null);
   const [photo, setPhoto] = useState<Blob | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
@@ -61,6 +61,9 @@ export default function RateFit({ occasions }: { occasions: { id: string; label:
 
   return (
     <div className="flex flex-col gap-5">
+      <p className="text-sm text-neutral-500 dark:text-neutral-400">
+        When you tap Rate my fit, this selfie goes to {provider} for analysis. The photo and result are saved in your account until you delete them in Settings.
+      </p>
       <section>
         <h2 className="mb-2 text-sm font-semibold">Where to?</h2>
         <div className="flex flex-wrap gap-2">
@@ -107,7 +110,7 @@ export default function RateFit({ occasions }: { occasions: { id: string; label:
           type="button"
           onClick={onRate}
           disabled={!photo || !occasionId || busy !== null}
-          className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-neutral-900 text-base font-semibold text-white disabled:opacity-40 dark:bg-white dark:text-neutral-900"
+          className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-amber-800 text-base font-semibold text-white disabled:opacity-40 dark:bg-amber-300 dark:text-neutral-950"
         >
           {busy === "rate" ? <LoaderCircle className="size-5 animate-spin" aria-hidden /> : <Sparkles className="size-5" aria-hidden />}
           {busy === "rate" ? "Looking at your fit…" : !occasionId ? "Pick where you're going" : !photo ? "Add a selfie" : "Rate my fit"}
